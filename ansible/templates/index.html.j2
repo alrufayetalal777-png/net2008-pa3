@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Access log summary</title>
+</head>
+<body>
+  <h1>Access log summary</h1>
+  <p>Student {{ student_id_last4 }}</p>
+  <p>Total requests: {{ total_requests }}</p>
+  <ul>
+    <li><a href="/summary.json">JSON summary</a></li>
+    <li><a href="/summary.xml">XML summary</a></li>
+  </ul>
+</body>
+</html>
