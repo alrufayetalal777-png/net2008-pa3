@@ -1,0 +1,83 @@
+name: Verify the PA3 demo and publish its sample evidence
+on:
+  push:
+    branches: [ci/verify-pa3]
+permissions:
+  contents: write
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out the assignment commit
+        uses: actions/checkout@v4
+        with:
+          ref: 661cd565af5481561016e770266719ab2d085192
+          fetch-depth: 0
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - name: Install Ansible with the Docker collection
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install --disable-pip-version-check 'ansible>=10,<13'
+          echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
+      - name: Check a clean run and the course outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./run.sh destroy
+          terraform -chdir=infra fmt -check
+          terraform -chdir=infra validate
+          ./run.sh
+          url=$(terraform -chdir=infra output -raw report_url)
+          student=$(terraform -chdir=infra output -raw student_id_last4)
+          curl -fsS "$url/" | grep -F "Student $student"
+          curl -fsS "$url/" | grep -F 'Total requests: 40'
+          course='https://raw.githubusercontent.com/behradmoeini/net2008-devops/8b30dd86b95e168c88e6bf0385731399b5a44c15/week12/pa3'
+          curl -fsS "$course/PA3_expected_summary.json" -o "$RUNNER_TEMP/expected.json"
+          diff <(jq -S . evidence/summary.json) <(jq -S . "$RUNNER_TEMP/expected.json")
+          curl -fsS "$course/PA3_expected_summary.xml" -o "$RUNNER_TEMP/expected.xml"
+          curl -fsS "$url/summary.xml" | diff "$RUNNER_TEMP/expected.xml" -
+          for container in pa3-app pa3-report; do
+            test "$(docker inspect -f '{{index .Config.Labels "owner"}}' "$container")" = "$student"
+          done
+          test "$(docker inspect -f '{{.State.ExitCode}}' pa3-app)" = 0
+          test "$(docker inspect -f '{{.State.Status}}' pa3-app)" = exited
+          cp -r evidence "$RUNNER_TEMP/sample-evidence"
+      - name: Verify a different log, rerun on an existing stack, and destroy
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./run.sh destroy
+          head -n 1 data/access.log > "$RUNNER_TEMP/demo.log"
+          cp "$RUNNER_TEMP/demo.log" data/access.log
+          ./run.sh
+          url=$(terraform -chdir=infra output -raw report_url)
+          grep -Fx 'OK total_requests=1' evidence/check_report.txt
+          curl -fsS "$url/" | grep -F 'Total requests: 1'
+          cat "$RUNNER_TEMP/demo.log" >> data/access.log
+          ./run.sh
+          grep -Fx 'OK total_requests=2' evidence/check_report.txt
+          curl -fsS "$url/" | grep -F 'Total requests: 2'
+          ./run.sh destroy
+          for container in pa3-app pa3-report; do
+            if docker container inspect "$container" >/dev/null 2>&1; then exit 1; fi
+          done
+          if docker volume inspect pa3-out >/dev/null 2>&1; then exit 1; fi
+          if docker network inspect pa3-net >/dev/null 2>&1; then exit 1; fi
+      - name: Publish evidence and tag the tested assignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          git restore data/access.log
+          cp "$RUNNER_TEMP/sample-evidence/"* evidence/
+          echo 'The committed sample evidence was captured on a GitHub-hosted Linux runner. Running the same command on your laptop regenerates all four files.' >> README.md
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md evidence/terraform_apply.txt evidence/ansible_run2.txt evidence/check_report.txt evidence/summary.json
+          git commit -m 'Record the verified sample run and its environment'
+          git tag v1.0
+          git push --atomic origin HEAD:refs/heads/main refs/tags/v1.0
