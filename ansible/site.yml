@@ -1,0 +1,58 @@
+---
+- name: Bootstrap the Debian container
+  hosts: report
+  gather_facts: false
+  tasks:
+    - name: Install Python and its apt bindings when missing
+      ansible.builtin.raw: |
+        set -e
+        if ! /usr/bin/python3 -c 'import apt' 2>/dev/null; then
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-apt
+          echo PA3_PYTHON_INSTALLED
+        fi
+      register: bootstrap
+      changed_when: "'PA3_PYTHON_INSTALLED' in bootstrap.stdout"
+
+- name: Publish the access log summary
+  hosts: report
+  gather_facts: false
+  tasks:
+    - name: Install nginx without starting the default site
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        policy_rc_d: 101
+
+    - name: Read the JSON written by the app
+      ansible.builtin.slurp:
+        src: "{{ summary_path }}"
+      register: summary_file
+
+    - name: Extract the request count
+      ansible.builtin.set_fact:
+        total_requests: "{{ (summary_file.content | b64decode | from_json).total_requests }}"
+
+    - name: Configure the report endpoints
+      ansible.builtin.template:
+        src: site.conf.j2
+        dest: "{{ site_path }}"
+        follow: true
+        mode: "0644"
+      notify: Reload nginx
+
+    - name: Render the report home page
+      ansible.builtin.template:
+        src: index.html.j2
+        dest: "{{ page_path }}"
+        mode: "0644"
+      notify: Reload nginx
+
+    - name: Start nginx if it is stopped
+      ansible.builtin.sysvinit:
+        name: nginx
+        state: started
+
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.command: /usr/sbin/nginx -s reload
