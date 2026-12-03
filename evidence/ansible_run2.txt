@@ -1,0 +1,31 @@
+/home/runner/work/_temp/ansible/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  from cryptography.hazmat.primitives.asymmetric.dsa import (
+
+PLAY [Bootstrap the Debian container] ******************************************
+
+TASK [Install Python and its apt bindings when missing] ************************
+ok: [pa3-report]
+
+PLAY [Publish the access log summary] ******************************************
+
+TASK [Install nginx without starting the default site] *************************
+ok: [pa3-report]
+
+TASK [Read the JSON written by the app] ****************************************
+ok: [pa3-report]
+
+TASK [Extract the request count] ***********************************************
+ok: [pa3-report]
+
+TASK [Configure the report endpoints] ******************************************
+ok: [pa3-report]
+
+TASK [Render the report home page] *********************************************
+ok: [pa3-report]
+
+TASK [Start nginx if it is stopped] ********************************************
+ok: [pa3-report]
+
+PLAY RECAP *********************************************************************
+pa3-report                 : ok=7    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+

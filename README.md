@@ -11,3 +11,4 @@ Docker summarizes `data/access.log`. Terraform creates the network, shared volum
 5. Run `./run.sh destroy` to remove the two containers, network and volume.
 
 `infra/terraform.tfvars` holds the four-digit student ID suffix and can override `report_port`. A successful run writes the Terraform, Ansible, checker and JSON evidence to `evidence/`.
+The committed sample evidence was captured on a GitHub-hosted Linux runner. Running the same command on your laptop regenerates all four files.
